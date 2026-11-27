@@ -123,6 +123,51 @@ export async function fetchOrderStats(p: Period): Promise<Loaded<OrderPoint[]>> 
   return { data: points, demo: false };
 }
 
+export type OrderTableRow = {
+  order_id: string;
+  created_at: string | null;
+  start_point: string;
+  end_point: string;
+  driver_fullname: string;
+  vehicle_plate: string;
+  weight: number;
+  distance: number;
+  total_price: number;
+  status_name: string;
+};
+
+const num = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const inPeriod = (d: Date | null, p: Period) => {
+  if (p.mode === 'all') return true;
+  if (!d) return false;
+  return p.mode === 'year' ? d.getFullYear() === p.year : d.getFullYear() === p.year && d.getMonth() + 1 === p.month;
+};
+
+/** Danh sách đơn hàng (từ /get-all-order) trong kỳ đã chọn, mới nhất trước — dùng cho bảng và file Excel. */
+export async function fetchOrderRows(p: Period): Promise<OrderTableRow[]> {
+  const rows = await loadAllOrders();
+  return rows
+    .map((o) => ({ o, d: dateOf(o, CREATED_KEYS) }))
+    .filter(({ d }) => inPeriod(d, p))
+    .sort((a, b) => (b.d?.getTime() ?? 0) - (a.d?.getTime() ?? 0))
+    .map(({ o, d }) => ({
+      order_id: String(o.order_id ?? ''),
+      created_at: d ? d.toISOString() : null,
+      start_point: String(o.start_point ?? ''),
+      end_point: String(o.end_point ?? ''),
+      driver_fullname: String(o.driver_fullname ?? ''),
+      vehicle_plate: String(o.vehicle_plate ?? ''),
+      weight: num(o.weight),
+      distance: num(o.distance),
+      total_price: num(o.total_price),
+      status_name: String(o.status_name ?? ''),
+    }));
+}
+
 export async function fetchRevenueStats(p: Period): Promise<Loaded<RevenuePoint[]>> {
   const rows = await loadOrdersByStatus(STATUS_IDS.completed);
   const dates = rows.map((o) => dateOf(o, COMPLETED_KEYS));
