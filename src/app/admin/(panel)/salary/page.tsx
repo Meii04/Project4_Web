@@ -1,100 +1,64 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { MonthYearModal } from '@/components/shared/MonthYearModal';
-import { PageHeader, TruckThumb } from '@/components/ui/misc';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
-import { apiGet, errorMessage } from '@/lib/api';
-import { formatCurrency, formatDate } from '@/lib/format';
-
-type Salary = {
-  salary_id: string;
-  driver_id: string;
-  driver_name: string;
-  total_trips_month: number;
-  total_trips_all: number;
-  total_salary: number;
-  status: string;
-  paid_at: string | null;
-  created_at: string;
-};
+import { useMemo, useState } from 'react';
+import { SalaryTable } from '@/components/admin/SalaryTable';
+import { Stat, useLoad } from '@/components/admin/DashboardUI';
+import { PageHeader } from '@/components/ui/misc';
+import { fetchDriverSalary } from '@/lib/dashboardApi';
+import { formatCurrency } from '@/lib/format';
 
 export default function SalaryPage() {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
-  const [items, setItems] = useState<Salary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const salary = useLoad(() => fetchDriverSalary(month, year), [month, year]);
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await apiGet<{ salary: Salary[] }>(`/get-all-salary-card?month=${month}&year=${year}`);
-      setItems(data.salary ?? []);
-    } catch (err) {
-      setError(errorMessage(err, 'Không thể tải bảng lương'));
-    } finally {
-      setLoading(false);
-    }
-  }, [month, year]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const sums = useMemo(() => {
+    const rows = salary.data ?? [];
+    const sum = (list: typeof rows) => list.reduce((a, r) => a + Number(r.total_salary || 0), 0);
+    const paid = rows.filter((r) => r.status === 'PAID');
+    const pending = rows.filter((r) => r.status !== 'PAID');
+    const total = sum(rows);
+    return {
+      total,
+      paid: sum(paid),
+      pending: sum(pending),
+      paidCount: paid.length,
+      pendingCount: pending.length,
+      pct: total ? Math.round((sum(paid) / total) * 100) : 0,
+    };
+  }, [salary.data]);
 
   return (
-    <div>
-      <PageHeader
-        title="Thông tin lương"
-        actions={
-          <button className="btn btn-outline" onClick={() => setPickerOpen(true)}>
-            Tháng {month}/{year} <ChevronDown className="h-4 w-4" />
-          </button>
-        }
-      />
+    <div className="space-y-4">
+      <PageHeader title="Thông tin lương" subtitle={`Bảng lương tài xế tháng ${month}/${year}`} />
 
-      {loading ? (
-        <LoadingState text="Đang tải bảng lương..." />
-      ) : error ? (
-        <ErrorState message={error} onRetry={load} />
-      ) : items.length === 0 ? (
-        <EmptyState text={`Không có dữ liệu lương cho tháng ${month}/${year}`} />
-      ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {items.map((s) => (
-            <li key={s.salary_id}>
-              <Link href={`/admin/salary/${s.driver_id}`} className="list-row">
-                <TruckThumb />
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="text-lg font-bold">{s.driver_name}</p>
-                  <p className="text-gray-600">
-                    Chuyến tháng này: {s.total_trips_month} • Tổng chuyến: {s.total_trips_all}
-                  </p>
-                  <p className="font-semibold text-accent-dark">Lương: {formatCurrency(s.total_salary)}</p>
-                  <p className={`font-semibold ${s.status === 'PAID' ? 'text-green-600' : s.status === 'PENDING' ? 'text-red-500' : 'text-gray-500'}`}>
-                    {s.status === 'PENDING' ? 'Chờ thanh toán' : s.status === 'PAID' ? 'Đã thanh toán' : s.status}
-                    {s.paid_at && <span className="ml-2 text-xs font-normal text-gray-400">({formatDate(s.paid_at)})</span>}
-                  </p>
-                  <p className="text-xs text-gray-400">Tạo lúc: {formatDate(s.created_at)}</p>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {salary.data && salary.data.length > 0 && (
+        <div className="card">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Stat label="Tổng lương" value={formatCurrency(sums.total)} />
+            <Stat label={`Đã thanh toán (${sums.paidCount})`} value={formatCurrency(sums.paid)} tone="text-green-600" />
+            <Stat label={`Chờ thanh toán (${sums.pendingCount})`} value={formatCurrency(sums.pending)} tone="text-red-600" />
+          </div>
+          <div className="mt-4">
+            <div className="mb-1 flex justify-between text-xs text-gray-500">
+              <span>Tiến độ thanh toán</span>
+              <span className="font-semibold text-gray-700">{sums.pct}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-gray-100" role="progressbar" aria-valuenow={sums.pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-accent" style={{ width: `${sums.pct}%` }} />
+            </div>
+          </div>
+        </div>
       )}
 
-      <MonthYearModal
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Chọn tháng/năm"
+      <SalaryTable
+        rows={salary.data}
+        loading={salary.loading}
+        error={salary.error}
         month={month}
         year={year}
-        onChange={(m, y) => {
+        onPeriodChange={(m, y) => {
           setMonth(m);
           setYear(y);
         }}
