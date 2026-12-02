@@ -34,6 +34,12 @@ export function OrderRow({ order, href }: { order: Order; href: string }) {
         </p>
         {order.driver_fullname && <p className="text-gray-600">Tài xế: {order.driver_fullname}</p>}
         {order.vehicle_plate && <p className="text-gray-600">Xe: {order.vehicle_plate}</p>}
+        {(order.receiver_title || order.receiver_phone) && (
+          <p className="text-gray-600">
+            Người nhận: {order.receiver_title || '—'}
+            {order.receiver_phone && ` • ${order.receiver_phone}`}
+          </p>
+        )}
         {order.total_price && <p className="font-semibold text-accent-dark">Giá: {formatCurrency(order.total_price)}</p>}
         <p className="text-gray-500">
           {order.weight && `Khối lượng: ${order.weight}kg • `}Khoảng cách: {order.distance}km • Thời gian:{' '}

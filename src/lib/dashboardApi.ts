@@ -134,6 +134,8 @@ export type OrderTableRow = {
   distance: number;
   total_price: number;
   status_name: string;
+  receiver_title: string;
+  receiver_phone: string;
 };
 
 const num = (v: unknown) => {
@@ -165,6 +167,8 @@ export async function fetchOrderRows(p: Period): Promise<OrderTableRow[]> {
       distance: num(o.distance),
       total_price: num(o.total_price),
       status_name: String(o.status_name ?? ''),
+      receiver_title: String(o.receiver_title ?? ''),
+      receiver_phone: String(o.receiver_phone ?? ''),
     }));
 }
 

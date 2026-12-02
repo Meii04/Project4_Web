@@ -22,6 +22,8 @@ export type Order = {
   assigned_at?: string;
   admin_id?: string;
   order_created_at?: string;
+  receiver_title?: string | null;
+  receiver_phone?: string | null;
 };
 
 export type OrderDetail = {
@@ -35,7 +37,10 @@ export type OrderDetail = {
   end_point: string;
   distance: string;
   estimated_time: { hours: number; minutes: number };
+  /** SĐT người đặt đơn */
   phone: string;
+  receiver_title: string | null;
+  receiver_phone: string | null;
 };
 
 export type Vehicle = {

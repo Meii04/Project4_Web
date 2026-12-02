@@ -84,3 +84,5 @@ export const vehicleStatusClass = (status: string) => {
       return 'bg-green-100 text-green-700';
   }
 };
+/** SĐT di động Việt Nam: bắt đầu bằng 0 và đủ 10 chữ số. */
+export const isValidPhone = (value: string) => /^0\d{9}$/.test(value);

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, Crosshair, Info, MapPin, Route, Search, Trash2, X, CheckCircle2 } from 'lucide-react';
+import { CreditCard, Info, Route, Trash2, CheckCircle2 } from 'lucide-react';
+import { PlaceSearchInput } from '@/components/booking/PlaceSearchInput';
 import MapView, { type MapLine, type MapMarker } from '@/components/map/MapView';
 import { PageHeader } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/states';
@@ -10,8 +11,8 @@ import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useFeedback } from '@/context/FeedbackProvider';
 import { useDebouncedCallback } from '@/hooks/useDebouncedCallback';
 import { apiCall, apiFetch, errorMessage } from '@/lib/api';
-import { minutesToHms } from '@/lib/format';
-import { fetchOsrmRoute, searchPlaces, type LatLng, type PlaceResult, type RouteResult } from '@/lib/geo';
+import { isValidPhone, minutesToHms } from '@/lib/format';
+import { fetchOsrmRoute, type LatLng, type RouteResult } from '@/lib/geo';
 
 type Place = { position: LatLng; address: string };
 type Pricing = { vehicle_type: string; base_fare: string; price_per_km: string };
@@ -27,14 +28,14 @@ export default function BookingPage() {
   const [start, setStart] = useState<Place | null>(null);
   const [end, setEnd] = useState<Place | null>(null);
   const [selecting, setSelecting] = useState<Target | null>(null);
-  const [activeInput, setActiveInput] = useState<Target | null>(null);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<PlaceResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchedFor, setSearchedFor] = useState('');
+  const [startText, setStartText] = useState('');
+  const [endText, setEndText] = useState('');
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [weight, setWeight] = useState('');
+  const [receiverTitle, setReceiverTitle] = useState('');
+  const [receiverPhone, setReceiverPhone] = useState('');
+  const [receiverPhoneError, setReceiverPhoneError] = useState('');
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [loadingPrice, setLoadingPrice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -50,45 +51,31 @@ export default function BookingPage() {
     setRoute(null); // điểm đổi → tuyến cũ không còn đúng
   };
 
+  const setText = (target: Target, text: string) => (target === 'start' ? setStartText(text) : setEndText(text));
+
   const handleMapClick = ([lat, lng]: LatLng) => {
     if (!selecting) return;
-    setPoint(selecting, { position: [lat, lng], address: `${lat.toFixed(4)}, ${lng.toFixed(4)}` });
+    const address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    setPoint(selecting, { position: [lat, lng], address });
+    setText(selecting, address);
     setSelecting(null);
   };
 
-  const runSearch = useDebouncedCallback(async (value: string) => {
-    if (value.trim().length < 3) {
-      setResults([]);
-      return;
-    }
-    setSearching(true);
-    try {
-      setResults(await searchPlaces(value));
-      setSearchedFor(value);
-    } catch (err) {
-      notifyError('Không thể tìm kiếm địa điểm', errorMessage(err, 'Vui lòng thử lại sau.'));
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
-  }, 500);
-
-  const onQueryChange = (value: string) => {
-    setQuery(value);
-    runSearch(value);
+  // Gõ lại nội dung ô → điểm đã chọn trước đó không còn khớp, phải chọn lại một gợi ý
+  const handleTextChange = (target: Target, text: string) => {
+    setText(target, text);
+    if ((target === 'start' ? start : end) !== null) setPoint(target, null);
   };
 
-  const closeSearch = () => {
-    setActiveInput(null);
-    setQuery('');
-    setSearchedFor('');
-    setResults([]);
+  const handleSelect = (target: Target, place: Place) => {
+    setPoint(target, place);
+    setText(target, place.address);
+    setSelecting(null);
   };
 
-  const pickResult = (result: PlaceResult) => {
-    if (!activeInput) return;
-    setPoint(activeInput, { position: [parseFloat(result.lat), parseFloat(result.lon)], address: result.display_name });
-    closeSearch();
+  const handleClear = (target: Target) => {
+    setPoint(target, null);
+    setText(target, '');
   };
 
   const showRoute = async () => {
@@ -134,8 +121,12 @@ export default function BookingPage() {
     setSelecting(null);
     setRoute(null);
     setWeight('');
+    setReceiverTitle('');
+    setReceiverPhone('');
+    setReceiverPhoneError('');
     setPricing(null);
-    closeSearch();
+    setStartText('');
+    setEndText('');
   };
 
   const canSubmit = Boolean(start && end && route);
@@ -148,6 +139,11 @@ export default function BookingPage() {
     if (!weight.trim()) return notifyError('Thông báo', 'Vui lòng nhập trọng lượng');
     if (!pricing || totalPrice === 0) return notifyError('Thông báo', 'Vui lòng đợi thông tin giá được tải');
     if (!userId) return notifyError('Lỗi', 'Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.');
+    if (!receiverTitle.trim()) return notifyError('Thông báo', 'Vui lòng nhập tên người nhận');
+    if (!isValidPhone(receiverPhone)) {
+      setReceiverPhoneError('Số điện thoại phải bắt đầu bằng 0 và có 10 chữ số');
+      return notifyError('Thông báo', 'Vui lòng nhập số điện thoại người nhận hợp lệ');
+    }
 
     const ok = await confirm({
       title: 'Xác nhận đặt đơn',
@@ -155,6 +151,7 @@ export default function BookingPage() {
         `Khoảng cách: ${route.distanceKm.toFixed(2)} km\n` +
         `Thời gian dự kiến: ${Math.round(route.durationMin)} phút\n` +
         `Trọng lượng: ${weight} kg\n` +
+        `Người nhận: ${receiverTitle.trim()} - ${receiverPhone}\n` +
         `Tổng tiền: ${vnd(Math.round(totalPrice))}\n\nBạn có muốn đặt đơn vận chuyển này?`,
     });
     if (!ok) return;
@@ -173,6 +170,8 @@ export default function BookingPage() {
           estimated_time: minutesToHms(route.durationMin),
           total_price: Math.round(totalPrice),
           weight: parseFloat(weight),
+          receiver_title: receiverTitle.trim(),
+          receiver_phone: receiverPhone,
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -203,32 +202,6 @@ export default function BookingPage() {
 
   const fitKey = `${start?.position.join(',') ?? ''}|${end?.position.join(',') ?? ''}|${route ? 'route' : ''}`;
 
-  const pointInput = (target: Target, place: Place | null, color: string, label: string) => (
-    <div className="flex items-center gap-2">
-      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-      <input className="input" readOnly placeholder={label} value={place?.address ?? ''} aria-label={label} />
-      <button
-        className="btn btn-outline px-3"
-        onClick={() => {
-          setActiveInput(target);
-          setQuery('');
-          setResults([]);
-        }}
-        aria-label={`Tìm ${label.toLowerCase()}`}
-      >
-        <Search className="h-4 w-4" style={{ color }} />
-      </button>
-      <button
-        className={`btn px-3 ${selecting === target ? 'bg-accent text-white' : 'btn-outline'}`}
-        onClick={() => setSelecting(selecting === target ? null : target)}
-        aria-pressed={selecting === target}
-        aria-label={`Chọn ${label.toLowerCase()} trên bản đồ`}
-      >
-        <Crosshair className="h-4 w-4" style={{ color: selecting === target ? undefined : color }} />
-      </button>
-    </div>
-  );
-
   return (
     <div>
       <PageHeader title="Đặt đơn vận chuyển" backHref="/" />
@@ -254,44 +227,32 @@ export default function BookingPage() {
 
         <div className="space-y-3 lg:col-span-2">
           <div className="card space-y-3">
-            {activeInput && (
-              <div className="space-y-2 rounded-xl bg-gray-50 p-3">
-                <div className="flex items-center gap-2">
-                  <input
-                    className="input"
-                    autoFocus
-                    placeholder={`Tìm kiếm ${activeInput === 'start' ? 'điểm bắt đầu' : 'điểm kết thúc'}...`}
-                    value={query}
-                    onChange={(e) => onQueryChange(e.target.value)}
-                  />
-                  {searching && <Spinner className="h-4 w-4" />}
-                  <button onClick={closeSearch} aria-label="Đóng tìm kiếm" className="text-gray-400 hover:text-gray-600">
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
-                {!searching && results.length === 0 && searchedFor && searchedFor === query && (
-                  <p className="px-1 text-sm text-gray-500">Không tìm thấy địa điểm phù hợp.</p>
-                )}
-                {results.length > 0 && (
-                  <ul className="max-h-48 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200 bg-white">
-                    {results.map((r, i) => (
-                      <li key={`${r.lat}-${r.lon}-${i}`}>
-                        <button
-                          className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
-                          onClick={() => pickResult(r)}
-                        >
-                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                          <span className="line-clamp-2">{r.display_name}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
+            <PlaceSearchInput
+              label="Điểm bắt đầu"
+              color="#32CD32"
+              value={startText}
+              onValueChange={(t) => handleTextChange('start', t)}
+              onSelect={(p) => handleSelect('start', p)}
+              onClear={() => handleClear('start')}
+              mapPickActive={selecting === 'start'}
+              onToggleMapPick={() => setSelecting(selecting === 'start' ? null : 'start')}
+            />
+            <PlaceSearchInput
+              label="Điểm kết thúc"
+              color="#FF0000"
+              value={endText}
+              onValueChange={(t) => handleTextChange('end', t)}
+              onSelect={(p) => handleSelect('end', p)}
+              onClear={() => handleClear('end')}
+              mapPickActive={selecting === 'end'}
+              onToggleMapPick={() => setSelecting(selecting === 'end' ? null : 'end')}
+            />
 
-            {pointInput('start', start, '#32CD32', 'Điểm bắt đầu')}
-            {pointInput('end', end, '#FF0000', 'Điểm kết thúc')}
+            {((startText.trim() && !start) || (endText.trim() && !end)) && (
+              <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Chọn một gợi ý trong danh sách (hoặc chọn trên bản đồ) để xác định vị trí chính xác.
+              </p>
+            )}
 
             {start && end && !route && (
               <button className="btn btn-brand w-full" onClick={showRoute} disabled={loadingRoute}>
@@ -327,6 +288,42 @@ export default function BookingPage() {
               />
               {loadingPrice && <Spinner className="h-4 w-4" />}
             </div>
+          </div>
+
+          <div className="card space-y-3">
+            <p className="text-sm font-bold">Thông tin người nhận</p>
+            <label className="block text-sm font-medium">
+              Tên người nhận
+              <input
+                className="input mt-1"
+                placeholder="Họ tên hoặc tên cửa hàng"
+                autoComplete="off"
+                maxLength={100}
+                value={receiverTitle}
+                onChange={(e) => setReceiverTitle(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm font-medium">
+              Số điện thoại người nhận
+              <input
+                className="input mt-1"
+                type="tel"
+                inputMode="numeric"
+                placeholder="0xxxxxxxxx"
+                autoComplete="off"
+                value={receiverPhone}
+                onChange={(e) => {
+                  setReceiverPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                  setReceiverPhoneError('');
+                }}
+                aria-invalid={Boolean(receiverPhoneError)}
+              />
+              {receiverPhoneError && (
+                <span role="alert" className="mt-1 block text-xs font-normal text-red-600">
+                  {receiverPhoneError}
+                </span>
+              )}
+            </label>
           </div>
 
           {pricing && (

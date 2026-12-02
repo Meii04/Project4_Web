@@ -88,9 +88,25 @@ export default function PendingOrderDetailPage() {
       <PageHeader title="Phân công đơn hàng" backHref="/admin/pending-orders" />
       <div className="space-y-4">
         <section className="card">
-          <InfoRow label="Số điện thoại" value={order.phone} />
+          <InfoRow label="SĐT người đặt" value={order.phone} />
           <InfoRow label="Trạng thái" value={order.status_name} />
           <InfoRow label="Ngày tạo" value={formatDateTime(order.created_at)} />
+        </section>
+
+        <section className="card">
+          <InfoRow label="Người nhận" value={order.receiver_title || '—'} />
+          <InfoRow
+            label="SĐT người nhận"
+            value={
+              order.receiver_phone ? (
+                <a href={`tel:${order.receiver_phone}`} className="text-brand hover:underline">
+                  {order.receiver_phone}
+                </a>
+              ) : (
+                '—'
+              )
+            }
+          />
         </section>
         <section className="card">
           <InfoRow label="Điểm đi" value={order.start_point} />

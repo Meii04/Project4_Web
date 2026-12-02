@@ -36,7 +36,7 @@ export function OrdersTable({
     return (rows ?? []).filter((r) => {
       if (status !== 'all' && r.status_name !== status) return false;
       if (!q) return true;
-      return [r.order_id, r.start_point, r.end_point, r.driver_fullname, r.vehicle_plate].some((f) => f.toLowerCase().includes(q));
+      return [r.order_id, r.start_point, r.end_point, r.driver_fullname, r.vehicle_plate, r.receiver_title, r.receiver_phone].some((f) => f.toLowerCase().includes(q));
     });
   }, [rows, query, status]);
 
@@ -95,6 +95,20 @@ export function OrdersTable({
         </div>
       ),
     },
+    {
+      key: 'receiver',
+      header: 'Người nhận',
+      sortValue: (r) => r.receiver_title,
+      render: (r) =>
+        r.receiver_title || r.receiver_phone ? (
+          <div>
+            <p className="font-medium">{r.receiver_title || '—'}</p>
+            {r.receiver_phone && <p className="text-xs text-gray-500">{r.receiver_phone}</p>}
+          </div>
+        ) : (
+          <span className="text-gray-400">—</span>
+        ),
+    },
     { key: 'weight', header: 'Khối lượng', align: 'right', sortValue: (r) => r.weight, render: (r) => `${r.weight.toLocaleString('vi-VN')} kg` },
     { key: 'distance', header: 'Khoảng cách', align: 'right', sortValue: (r) => r.distance, render: (r) => `${r.distance.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` },
     { key: 'status', header: 'Trạng thái', sortValue: (r) => r.status_name, render: (r) => <OrderStatusBadge status={r.status_name} /> },
@@ -125,12 +139,14 @@ export function OrdersTable({
             { header: 'Điểm đến', width: 45, value: (r) => r.end_point },
             { header: 'Tài xế', width: 22, value: (r) => r.driver_fullname },
             { header: 'Biển số xe', width: 14, value: (r) => r.vehicle_plate },
+            { header: 'Người nhận', width: 24, value: (r) => r.receiver_title },
+            { header: 'SĐT người nhận', width: 16, value: (r) => r.receiver_phone },
             { header: 'Khối lượng (kg)', width: 16, numFmt: '#,##0.##', value: (r) => r.weight },
             { header: 'Khoảng cách (km)', width: 17, numFmt: '#,##0.0', value: (r) => r.distance },
             { header: 'Trạng thái', width: 16, value: (r) => statusLabel(r.status_name) },
             { header: 'Tổng tiền (VND)', width: 18, numFmt: '#,##0', value: (r) => r.total_price },
           ],
-          totals: ['Tổng cộng', null, null, null, null, null, totals.weight, totals.distance, `${filtered.length} đơn`, totals.price],
+          totals: ['Tổng cộng', null, null, null, null, null, null, null, totals.weight, totals.distance, `${filtered.length} đơn`, totals.price],
         },
       ]);
     } catch {
@@ -152,7 +168,7 @@ export function OrdersTable({
       }
     >
       <div className="mb-3 grid gap-3 sm:grid-cols-[1fr_220px]">
-        <SearchInput value={query} onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm mã đơn, tuyến đường, tài xế, biển số..." />
+        <SearchInput value={query} onChange={setQuery} onClear={() => setQuery('')} placeholder="Tìm mã đơn, tuyến đường, tài xế, người nhận, biển số..." />
         <select aria-label="Lọc trạng thái" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
           {STATUS_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -170,10 +186,10 @@ export function OrdersTable({
           onRowClick={(r) => router.push(`/admin/orders/${r.order_id}`)}
           defaultSort={{ key: 'created_at', dir: 'desc' }}
           emptyText={`Không có đơn hàng nào trong ${periodLabel.toLowerCase()}`}
-          minWidth={980}
+          minWidth={1120}
           footer={
             <tr>
-              <td colSpan={4} className="px-3 py-3">
+              <td colSpan={5} className="px-3 py-3">
                 Tổng cộng ({filtered.length} đơn)
               </td>
               <td className="px-3 py-3 text-right">{totals.weight.toLocaleString('vi-VN')} kg</td>
