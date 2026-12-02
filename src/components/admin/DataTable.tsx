@@ -69,7 +69,7 @@ export function DataTable<T>({
   return (
     <div>
       <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="w-full text-sm" style={{ minWidth }}>
+        <table className="w-full text-sm" style={{ minWidth: 0 }}>
           <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
             <tr>
               {columns.map((c) => {
@@ -79,7 +79,7 @@ export function DataTable<T>({
                     key={c.key}
                     scope="col"
                     aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={`px-3 py-2.5 font-semibold ${alignClass[c.align ?? 'left']}`}
+                    className={`px-2 py-2 font-semibold ${alignClass[c.align ?? 'left']}`}  
                   >
                     {c.sortValue ? (
                       <button
@@ -117,7 +117,8 @@ export function DataTable<T>({
                 >
                   {columns.map((c) => (
                     <td key={c.key} className={`px-3 py-2.5 align-top ${alignClass[c.align ?? 'left']} ${c.className ?? ''}`}>
-                      {c.render(row)}
+                      <div className="break-words">{c.render(row)}</div>
+                      
                     </td>
                   ))}
                 </tr>

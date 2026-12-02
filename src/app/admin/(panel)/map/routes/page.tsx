@@ -27,6 +27,7 @@ export default function AllRoutesMapPage() {
   const [routes, setRoutes] = useState<RouteData[]>([]);
   const [paths, setPaths] = useState<Record<string, LatLng[]>>({});
   const [vehicles, setVehicles] = useState<Record<string, DriverLocation | null>>({});
+  const [plates, setPlates] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const routesRef = useRef<RouteData[]>([]);
@@ -60,6 +61,13 @@ export default function AllRoutesMapPage() {
       setRoutes(data.data);
       routesRef.current = data.data;
       setLoading(false);
+
+      const fleet = await apiGet<{ vehicles?: { vehicle_id: string; plate_number: string }[] }>('/getall-vehicle').catch(() => ({
+        vehicles: [] as { vehicle_id: string; plate_number: string }[],
+      }));
+      setPlates(
+        Object.fromEntries((fleet.vehicles ?? []).filter((v) => v.vehicle_id && v.plate_number).map((v) => [v.vehicle_id, v.plate_number])),
+      );
 
       const pairs = await Promise.all(
         data.data.map(async (r) => {
@@ -102,13 +110,13 @@ export default function AllRoutesMapPage() {
           id: `v-${id}`,
           position: [loc.latitude, loc.longitude],
           color: '#4A148C',
-          title: `Xe ${id}`,
+          title: `Xe ${plates[id] || id}`,
           description: `Tài xế: ${loc.driver_id}\nCập nhật: ${new Date(loc.timestamp).toLocaleTimeString('vi-VN')}`,
         });
       }
     });
     return list;
-  }, [routes, vehicles]);
+  }, [routes, vehicles, plates]);
 
   if (loading) return <LoadingState text="Đang tải tuyến đường..." />;
   if (error && routes.length === 0) return <ErrorState message={error} onRetry={load} showBack />;

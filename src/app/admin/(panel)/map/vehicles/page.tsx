@@ -12,13 +12,18 @@ type Loc = { _id: string; vehicle_id: string; driver_id: string; latitude: numbe
 
 export default function AllVehiclesMapPage() {
   const [locations, setLocations] = useState<Loc[]>([]);
+  const [plates, setPlates] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const data = await apiGet<{ success: boolean; data: Loc[] }>('/get-all-location');
+      const [data, fleet] = await Promise.all([
+        apiGet<{ success: boolean; data: Loc[] }>('/get-all-location'),
+        apiGet<{ vehicles?: { vehicle_id: string; plate_number: string }[] }>('/getall-vehicle').catch(() => ({ vehicles: [] })),
+      ]);
+      setPlates(Object.fromEntries((fleet.vehicles ?? []).filter((v) => v.vehicle_id && v.plate_number).map((v) => [v.vehicle_id, v.plate_number])));
       if (data.success && data.data?.length) {
         setLocations(data.data);
         setError(null);
@@ -42,10 +47,10 @@ export default function AllVehiclesMapPage() {
         id: l._id,
         position: [l.latitude, l.longitude],
         color: colorFromId(l.vehicle_id),
-        title: `Xe ${l.vehicle_id}`,
+        title: `Xe ${plates[l.vehicle_id] || l.vehicle_id}`,
         description: `Tốc độ: ${l.speed} km/h\nCập nhật: ${new Date(l.timestamp).toLocaleString('vi-VN')}`,
       })),
-    [locations],
+    [locations, plates],
   );
 
   if (loading) return <LoadingState text="Đang tải vị trí xe..." />;

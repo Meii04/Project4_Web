@@ -183,10 +183,10 @@ export function OrdersTable({
           columns={columns}
           rows={filtered}
           rowKey={(r) => r.order_id}
+          minWidth={1400}
           onRowClick={(r) => router.push(`/admin/orders/${r.order_id}`)}
           defaultSort={{ key: 'created_at', dir: 'desc' }}
           emptyText={`Không có đơn hàng nào trong ${periodLabel.toLowerCase()}`}
-          minWidth={1120}
           footer={
             <tr>
               <td colSpan={5} className="px-3 py-3">

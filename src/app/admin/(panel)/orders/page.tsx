@@ -14,7 +14,7 @@ export default function AdminOrdersPage() {
   const rows = useLoad(() => fetchOrderRows(period), [period.mode, period.month, period.year]);
 
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-4">
       <PageHeader
         title="Danh sách đơn hàng"
         subtitle="Tất cả đơn hàng kèm tài xế, tuyến đường và tổng tiền"

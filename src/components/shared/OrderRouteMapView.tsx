@@ -6,7 +6,7 @@ import MapView, { type MapLine, type MapMarker } from '@/components/map/MapView'
 import { PageHeader } from '@/components/ui/misc';
 import { ErrorState, LoadingState, Spinner } from '@/components/ui/states';
 import { useFeedback } from '@/context/FeedbackProvider';
-import { apiCall, errorMessage } from '@/lib/api';
+import { apiCall, apiGet, errorMessage } from '@/lib/api';
 import { fetchOsrmRoute, straightLine, type LatLng } from '@/lib/geo';
 import type { DriverLocation } from '@/lib/types';
 
@@ -33,8 +33,10 @@ export function OrderRouteMapView({ orderId, backHref }: { orderId: string; back
   const [loadingPath, setLoadingPath] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [vehicleLocation, setVehicleLocation] = useState<DriverLocation | null>(null);
+  const [plate, setPlate] = useState<string | null>(null);
 
   const vehicleId = route?.vehicle_id ?? null;
+  const vehicleLabel = plate || vehicleId;
 
   const fetchVehicleLocation = useCallback(async (id: string) => {
     try {
@@ -72,6 +74,23 @@ export function OrderRouteMapView({ orderId, backHref }: { orderId: string; back
     const timer = setInterval(() => void fetchVehicleLocation(vehicleId), REFRESH_MS);
     return () => clearInterval(timer);
   }, [vehicleId, fetchVehicleLocation]);
+
+  useEffect(() => {
+    if (!vehicleId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiGet<{ vehicle?: { plate_number?: string } }>(`/get-vehicle-detail/${vehicleId}`);
+        const next = data.vehicle?.plate_number?.trim();
+        if (!cancelled) setPlate(next || null);
+      } catch {
+        if (!cancelled) setPlate(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [vehicleId]);
 
   const start = useMemo<LatLng | null>(
     () => (route ? [parseFloat(route.latitude_start), parseFloat(route.longtitude_start)] : null),
@@ -114,11 +133,11 @@ export function OrderRouteMapView({ orderId, backHref }: { orderId: string; back
         position: [vehicleLocation.latitude, vehicleLocation.longitude],
         color: '#4A148C',
         title: 'Vị trí xe',
-        description: `Xe: ${vehicleLocation.vehicle_id}\nTài xế: ${vehicleLocation.driver_id}\nCập nhật: ${new Date(vehicleLocation.timestamp).toLocaleTimeString('vi-VN')}`,
+        description: `Xe: ${vehicleLabel}\nTài xế: ${vehicleLocation.driver_id}\nCập nhật: ${new Date(vehicleLocation.timestamp).toLocaleTimeString('vi-VN')}`,
       });
     }
     return list;
-  }, [route, start, end, vehicleLocation]);
+  }, [route, start, end, vehicleLocation, vehicleLabel]);
 
   const lines = useMemo<MapLine[]>(
     () => (showRoute && path.length ? [{ id: 'route', positions: path, color: '#4A148C' }] : []),
@@ -137,7 +156,7 @@ export function OrderRouteMapView({ orderId, backHref }: { orderId: string; back
         <p>Trạng thái: {route.status_name}</p>
         {vehicleId && (
           <p>
-            Xe: {vehicleId} {vehicleLocation ? '• Đang hoạt động' : '• Chưa có vị trí'}
+            Xe: {vehicleLabel} {vehicleLocation ? '• Đang hoạt động' : '• Chưa có vị trí'}
           </p>
         )}
         {loadingPath && <p className="text-gray-500">Đang tải đường đi thực tế từ OSRM...</p>}
