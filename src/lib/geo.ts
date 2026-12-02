@@ -91,7 +91,8 @@ export async function searchPlaces(query: string): Promise<PlaceResult[]> {
   const errors: string[] = [];
   let answered = false;
 
-  for (const search of [searchNominatim, searchPhoton]) {
+  // Photon trước: nhiều mạng (kể cả DNS mặc định ở đây) không phân giải được nominatim.openstreetmap.org.
+  for (const search of [searchPhoton, searchNominatim]) {
     try {
       const results = await search(query);
       answered = true;

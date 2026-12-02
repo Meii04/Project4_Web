@@ -158,14 +158,14 @@ export default function BookingPage() {
 
     try {
       setSubmitting(true);
-      // Server hỗ trợ điểm dạng toạ độ: gửi cả hai đầu dưới dạng toạ độ để tránh geocode lại từ chuỗi.
+      // Gửi toạ độ kèm địa chỉ đã chọn, để server không phải reverse-geocode (Nominatim hay lỗi DNS).
       const response = await apiFetch('/add-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           user_id: userId,
-          start_point: { latitude: start.position[0], longitude: start.position[1] },
-          end_point: { latitude: end.position[0], longitude: end.position[1] },
+          start_point: { latitude: start.position[0], longitude: start.position[1], address: start.address },
+          end_point: { latitude: end.position[0], longitude: end.position[1], address: end.address },
           distance: route.distanceKm,
           estimated_time: minutesToHms(route.durationMin),
           total_price: Math.round(totalPrice),
