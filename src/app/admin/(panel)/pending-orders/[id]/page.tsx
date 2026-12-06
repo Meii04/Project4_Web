@@ -2,15 +2,18 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Map as MapIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, MapPin, Map as MapIcon } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { InfoRow, PageHeader } from '@/components/ui/misc';
-import { ErrorState, LoadingState } from '@/components/ui/states';
+import { ErrorState, LoadingState, Spinner } from '@/components/ui/states';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useFeedback } from '@/context/FeedbackProvider';
+import { usePendingOrders } from '@/context/PendingOrdersContext';
 import { apiGet, apiSend, errorMessage } from '@/lib/api';
+import { formatAge, formatDistanceKm, rankVehiclesByDistance, type VehicleLocation } from '@/lib/dispatch';
 import { formatDateTime } from '@/lib/format';
+import type { LatLng } from '@/lib/geo';
 import type { OrderDetail } from '@/lib/types';
 
 type VehicleOption = {
@@ -32,6 +35,12 @@ export default function PendingOrderDetailPage() {
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
   const [selected, setSelected] = useState<VehicleOption | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [loadingVehicles, setLoadingVehicles] = useState(false);
+  const [locations, setLocations] = useState<VehicleLocation[]>([]);
+  const [start, setStart] = useState<LatLng | null>(null);
+  const [rankNote, setRankNote] = useState<string | null>(null);
+  const { refresh: refreshPending } = usePendingOrders();
+  const openIdRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -53,16 +62,45 @@ export default function PendingOrderDetailPage() {
 
   const openSelector = async () => {
     if (!order?.weight) return notifyError('Lỗi', 'Không có thông tin khối lượng đơn hàng');
+    const openId = ++openIdRef.current;
     setSelected(null);
     setVehicles([]);
+    setLocations([]);
+    setStart(null);
+    setRankNote(null);
     setOpen(true);
-    try {
-      const data = await apiGet<{ vehicles: VehicleOption[] }>(`/get-available-vehicle?weight=${order.weight}`);
-      setVehicles(data.vehicles ?? []);
-    } catch (err) {
-      notifyError('Lỗi', errorMessage(err, 'Không thể tải danh sách xe'));
+    setLoadingVehicles(true);
+
+    // Xe phù hợp tải trọng + vị trí GPS mới nhất của các xe + toạ độ điểm lấy hàng (để gợi ý xe gần nhất)
+    const [veh, locs, route] = await Promise.allSettled([
+      apiGet<{ vehicles: VehicleOption[] }>(`/get-available-vehicle?weight=${order.weight}`),
+      apiGet<{ data?: VehicleLocation[] }>('/get-all-location'),
+      apiGet<{ data?: { latitude_start: string; longtitude_start: string } }>(`/get-order-route-by-id?order_id=${id}`),
+    ]);
+    if (openId !== openIdRef.current) return; // đã đóng hoặc mở lại hộp
+
+    if (veh.status === 'rejected') {
+      notifyError('Lỗi', errorMessage(veh.reason, 'Không thể tải danh sách xe'));
+      setLoadingVehicles(false);
+      return;
     }
+    setVehicles(veh.value.vehicles ?? []);
+
+    const point: LatLng | null =
+      route.status === 'fulfilled' && route.value.data
+        ? [parseFloat(route.value.data.latitude_start), parseFloat(route.value.data.longtitude_start)]
+        : null;
+    const validPoint = point && Number.isFinite(point[0]) && Number.isFinite(point[1]) ? point : null;
+
+    if (locs.status === 'rejected') setRankNote('Không lấy được vị trí GPS của các xe');
+    else if (!validPoint) setRankNote('Không lấy được điểm lấy hàng của đơn');
+    setLocations(locs.status === 'fulfilled' ? (locs.value.data ?? []) : []);
+    setStart(validPoint);
+    setLoadingVehicles(false);
   };
+
+  const ranked = useMemo(() => rankVehiclesByDistance(vehicles, locations, start), [vehicles, locations, start]);
+  const nearest = ranked.find((v) => v.isNearest) ?? null;
 
   const assign = async () => {
     if (!selected) return notifyError('Thông báo', 'Vui lòng chọn xe trước');
@@ -73,6 +111,7 @@ export default function PendingOrderDetailPage() {
       success('Thành công', 'Đã phân công đơn hàng');
       setOpen(false);
       await load();
+      void refreshPending(); // cập nhật số đơn chờ trên thanh điều hướng
     } catch (err) {
       notifyError('Lỗi', errorMessage(err, 'Không thể phân công đơn hàng'));
     } finally {
@@ -142,29 +181,64 @@ export default function PendingOrderDetailPage() {
           </>
         }
       >
-        {vehicles.length === 0 ? (
+        {loadingVehicles ? (
+          <div className="flex justify-center py-10" role="status">
+            <Spinner className="h-7 w-7" />
+          </div>
+        ) : ranked.length === 0 ? (
           <p className="py-6 text-center text-sm text-gray-500">Không có xe phù hợp</p>
         ) : (
-          <ul className="space-y-2">
-            {vehicles.map((v) => {
-              const active = selected?.vehicle_id === v.vehicle_id;
-              return (
-                <li key={v.vehicle_id}>
-                  <button
-                    onClick={() => setSelected(v)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left ${active ? 'border-accent bg-green-50' : 'border-gray-200 hover:bg-gray-50'}`}
-                  >
-                    <span className="text-sm">
-                      <span className="block font-bold">{v.plate_number}</span>
-                      <span className="block text-gray-600">{v.vehicle_type} • {v.capacity}kg</span>
-                      <span className="block text-gray-500">Tài xế: {v.driver_full_name}</span>
-                    </span>
-                    {active && <Check className="h-5 w-5 text-accent" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {rankNote ? (
+              <p role="status" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {rankNote} nên danh sách chưa được sắp xếp theo khoảng cách.
+              </p>
+            ) : (
+              <p className="mb-3 text-xs text-gray-500">
+                Sắp xếp theo khoảng cách (đường chim bay) từ vị trí xe đến điểm lấy hàng của đơn.
+              </p>
+            )}
+            {nearest && selected?.vehicle_id !== nearest.vehicle_id && (
+              <button className="btn btn-outline mb-3 w-full" onClick={() => setSelected(nearest)}>
+                <MapPin className="h-4 w-4 text-accent" /> Chọn xe gần nhất: {nearest.plate_number} ({formatDistanceKm(nearest.distanceKm!)})
+              </button>
+            )}
+            <ul className="space-y-2">
+              {ranked.map((v) => {
+                const active = selected?.vehicle_id === v.vehicle_id;
+                return (
+                  <li key={v.vehicle_id}>
+                    <button
+                      onClick={() => setSelected(v)}
+                      aria-pressed={active}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left ${active ? 'border-accent bg-green-50' : 'border-gray-200 hover:bg-gray-50'}`}
+                    >
+                      <span className="min-w-0 text-sm">
+                        <span className="flex items-center gap-2 font-bold">
+                          {v.plate_number}
+                          {v.isNearest && (
+                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-700">Gần nhất</span>
+                          )}
+                        </span>
+                        <span className="block text-gray-600">{v.vehicle_type} • {v.capacity}kg</span>
+                        <span className="block text-gray-500">Tài xế: {v.driver_full_name}</span>
+                        {v.distanceKm !== null ? (
+                          <span className={`mt-0.5 block text-xs ${v.stale ? 'text-amber-700' : 'text-accent-dark'}`}>
+                            <span className="font-semibold">Cách điểm lấy hàng {formatDistanceKm(v.distanceKm)}</span>
+                            {v.locationAgeMin !== null && ` • vị trí ${v.stale ? 'cũ: ' : ''}${formatAge(v.locationAgeMin)}`}
+                          </span>
+                        ) : (
+                          start &&
+                          !rankNote && <span className="mt-0.5 block text-xs text-gray-400">Chưa có vị trí GPS</span>
+                        )}
+                      </span>
+                      {active && <Check className="h-5 w-5 shrink-0 text-accent" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </Modal>
     </div>

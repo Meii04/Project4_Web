@@ -109,7 +109,7 @@ export function OrdersTable({
           <span className="text-gray-400">—</span>
         ),
     },
-    { key: 'weight', header: 'Khối lượng', align: 'right', sortValue: (r) => r.weight, render: (r) => `${r.weight.toLocaleString('vi-VN')} kg` },
+    { key: 'weight', header: 'Khối lượng', align: 'right', sortValue: (r) => r.weight, render: (r) => `${r.weight.toLocaleString('vi-VN')} ton` },
     { key: 'distance', header: 'Khoảng cách', align: 'right', sortValue: (r) => r.distance, render: (r) => `${r.distance.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` },
     { key: 'status', header: 'Trạng thái', sortValue: (r) => r.status_name, render: (r) => <OrderStatusBadge status={r.status_name} /> },
     {
@@ -141,7 +141,7 @@ export function OrdersTable({
             { header: 'Biển số xe', width: 14, value: (r) => r.vehicle_plate },
             { header: 'Người nhận', width: 24, value: (r) => r.receiver_title },
             { header: 'SĐT người nhận', width: 16, value: (r) => r.receiver_phone },
-            { header: 'Khối lượng (kg)', width: 16, numFmt: '#,##0.##', value: (r) => r.weight },
+            { header: 'Khối lượng (ton)', width: 16, numFmt: '#,##0.##', value: (r) => r.weight },
             { header: 'Khoảng cách (km)', width: 17, numFmt: '#,##0.0', value: (r) => r.distance },
             { header: 'Trạng thái', width: 16, value: (r) => statusLabel(r.status_name) },
             { header: 'Tổng tiền (VND)', width: 18, numFmt: '#,##0', value: (r) => r.total_price },
@@ -192,7 +192,7 @@ export function OrdersTable({
               <td colSpan={5} className="px-3 py-3">
                 Tổng cộng ({filtered.length} đơn)
               </td>
-              <td className="px-3 py-3 text-right">{totals.weight.toLocaleString('vi-VN')} kg</td>
+              <td className="px-3 py-3 text-right">{totals.weight.toLocaleString('vi-VN')} t</td>
               <td className="px-3 py-3 text-right">{totals.distance.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km</td>
               <td />
               <td className="whitespace-nowrap px-3 py-3 text-right text-accent-dark">{formatCurrency(totals.price)}</td>

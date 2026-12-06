@@ -131,7 +131,7 @@ export default function DashboardPage() {
             { header: 'Biển số xe', width: 14, value: (r) => r.vehicle_plate },
             { header: 'Người nhận', width: 24, value: (r) => r.receiver_title },
             { header: 'SĐT người nhận', width: 16, value: (r) => r.receiver_phone },
-            { header: 'Khối lượng (kg)', width: 16, numFmt: '#,##0.##', value: (r) => r.weight },
+            { header: 'Khối lượng (t)', width: 16, numFmt: '#,##0.##', value: (r) => r.weight },
             { header: 'Khoảng cách (km)', width: 17, numFmt: '#,##0.0', value: (r) => r.distance },
             { header: 'Trạng thái', width: 16, value: (r) => statusLabel(r.status_name) },
             { header: 'Tổng tiền (VND)', width: 18, numFmt: '#,##0', value: (r) => r.total_price },
@@ -192,18 +192,6 @@ export default function DashboardPage() {
 
       <OrdersTable rows={orderRows.data} loading={orderRows.loading} error={orderRows.error} periodLabel={label} />
 
-      <SalaryTable
-        rows={salary.data}
-        loading={salary.loading}
-        error={salary.error}
-        month={salaryMonth}
-        year={salaryYear}
-        onPeriodChange={(m, y) => {
-          setSalaryMonth(m);
-          setSalaryYear(y);
-        }}
-      />
-
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Thống kê xe" subtitle="Theo tình trạng hiện tại">
           <CardState loading={vehicles.loading} error={vehicles.error}>
@@ -263,6 +251,21 @@ export default function DashboardPage() {
           </CardState>
         </Card>
       </div>
+
+
+      <SalaryTable
+        rows={salary.data}
+        loading={salary.loading}
+        error={salary.error}
+        month={salaryMonth}
+        year={salaryYear}
+        onPeriodChange={(m, y) => {
+          setSalaryMonth(m);
+          setSalaryYear(y);
+        }}
+      />
+
+
 
       <Card title="Tiền đã thu" subtitle={`${label} • ${unitText(period)}`}>
         <CardState loading={revenue.loading} error={revenue.error}>

@@ -79,3 +79,14 @@ export type DriverLocation = {
   vehicle_id: string;
   timestamp: string;
 };
+
+export type OrderStatusHistoryEntry = {
+  history_id: string;
+  /** null khi là dòng tạo đơn */
+  from_status_name: string | null;
+  to_status_name: string;
+  changed_at: string;
+  /** Phí hủy (= tiền đặt cọc) — chỉ có khi chuyển sang "cancelled"; numeric từ Postgres thường là chuỗi */
+  cancel_fee: string | number | null;
+  note: string | null;
+};
